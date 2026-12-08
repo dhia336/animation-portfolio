@@ -1,23 +1,44 @@
 # Animation Portfolio
 
-A personal motion-design portfolio built with React and Vite. It combines animated typography, an interactive gallery, smooth scrolling, and GSAP-based entrance animations.
+Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite, plain CSS, no animation libraries.
 
 **Live demo:** https://animation-portfolio-inky.vercel.app/
 
-## Features
+## Layout
 
-- Animated hero typography
-- Interactive gallery with drag gestures
-- Smooth scrolling and entrance animations
-- Subscriber-count data loaded from a JSON file
-- Responsive frontend built with custom CSS
+| Path | Purpose |
+|---|---|
+| `Frontend/src/App.jsx` | Whole page: header, hero, thumbnail strip, videos, hire/support, contact. Hooks: `useVideoTitles`, `useReveal`, `useTilt`. |
+| `Frontend/src/App.css` | All page styles. Colours/fonts come from variables in `index.css`. |
+| `Frontend/src/index.css` | Design tokens (`--ink`, `--bone`, `--red`), font import, reset, reduced-motion rule. |
+| `Frontend/src/main.jsx` | React entry. |
+| `Frontend/src/assets/logo-small.jpg` | 96px logo for the header. |
+| `Frontend/src/assets/hero-figure.webp` | Transparent hero figure made from the logo. |
+| `Frontend/data/subscribers.json` | Subscriber count + timestamp shown in the hero. |
+| `Frontend/public/favicon.svg` | Stick-figure favicon. |
+| `Frontend/vite.config.js` | Vite config, `@root` alias to the repo root. |
+| `assets/Logo.jpg` | Full-size logo (kept for README/social use). |
+| `scripts/update-subscribers.js` | Fetches the YouTube subscriber count into the JSON file. |
+| `.github/workflows/update-subscribers.yml` | Daily job that runs the script and commits the JSON. |
 
-## Tech stack
+## Design
 
-- React and Vite
-- GSAP and Lenis
-- Three.js and @use-gesture/react
-- Plain CSS
+- Palette from the logo: ink `#0b0a0a`, bone `#ece5d4`, vermilion `#d9513c`. One loud full-bleed vermilion block ("Hire me").
+- One typeface, Archivo Variable (self-hosted), weight 900 and the width axis for headings.
+- Motion (all `transform`/`opacity`, no canvas, no filters, no scroll hijacking):
+  - hero: the logo figure dashes in with a skew, then floats and leans toward the mouse; speed streaks sweep across every 7 s; letters of the title drop in and jump on hover
+  - scrolling thumbnail strip (pauses on hover)
+  - scroll reveals via one IntersectionObserver (`data-reveal`, `data-mask`)
+  - card hover: zoom + pop-in play button; hire rows wipe to ink; scroll progress bar (CSS scroll timeline where supported)
+- `prefers-reduced-motion` turns animation off and shows everything.
+- `Frontend/src/assets/hero-figure.webp` is the logo with its black background converted to transparency (so it sits on any page colour).
+
+## Behaviour notes
+
+- Video IDs live in `VIDEO_IDS` in `App.jsx`; the first one is the "Latest video".
+- Titles are fetched from YouTube oEmbed after first paint and cached in `localStorage` (`dhia-video-titles-v1`). If blocked, cards show "Watch on YouTube".
+- Thumbnails use `hqdefault.jpg` cropped to 16:9.
+- Links: Fiverr (`FIVERR_URL`), Gumroad store and coffee (`SUPPORT_LINKS`), Discord tag (`DISCORD_TAG`).
 
 ## Run locally
 
@@ -30,16 +51,14 @@ A personal motion-design portfolio built with React and Vite. It combines animat
     npm run build
     npm run preview
 
-Vite writes the production build to Frontend/dist/.
+Output goes to `Frontend/dist/`.
 
 ## Subscriber count updater
 
-The repository includes scripts/update-subscribers.js, which attempts to retrieve a YouTube channel's subscriber count and writes the result to Frontend/data/subscribers.json.
-
     YOUTUBE_CHANNEL_ID="YOUR_CHANNEL_ID" node scripts/update-subscribers.js
 
-This script depends on YouTube page markup and may need maintenance if that markup changes. Do not treat the displayed count as live unless the updater is run successfully.
+The script scrapes YouTube page markup and may break if that changes. The count is only as fresh as the last successful run.
 
 ## Deployment
 
-The live demo is hosted on Vercel. For a new Vercel project, set Frontend as the root directory and use npm run build as the build command.
+Vercel: root directory `Frontend`, build command `npm run build`.

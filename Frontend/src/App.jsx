@@ -1,658 +1,326 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import gsap from 'gsap'
-import Lenis from '@studio-freight/lenis'
-import AsciiText from './reference_components/AsciiText.jsx'
-import Counter from './reference_components/Counter.jsx'
-import ClickSpark from './reference_components/ClickSpark.jsx'
-import { StaggeredMenu } from './reference_components/StaggeredMenu.jsx'
-import ScrollReveal from './reference_components/ScrollReveal.jsx'
-import ElectricBorder from './reference_components/ElectricBorder.jsx'
-import Shuffle from './Shuffle/Shuffle.jsx'
+import { useEffect, useRef, useState } from 'react'
 import subscriberData from '../data/subscribers.json'
+import logoSrc from './assets/logo-small.jpg'
+import figureSrc from './assets/hero-figure.webp'
 import './App.css'
-import logoSrc from '@root/assets/Logo.jpg'
-
-const DomeGallery = lazy(() => import('./reference_components/DomeGallery.jsx'))
-const FlowingMenu = lazy(() => import('./reference_components/FlowingMenu.jsx'))
-
-function PlayIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
-      <path d="M8 5.5v13l11-6.5z" />
-    </svg>
-  )
-}
-
-function LoadingScreen({ active }) {
-  return (
-    <div className={`loadingScreen ${active ? '' : 'loadingScreen--hidden'}`} role="status" aria-live="polite">
-      <span className="loadingScreen__ring" aria-hidden="true" />
-      <span className="loadingScreen__label">Loading the reel…</span>
-    </div>
-  )
-}
 
 const VIDEO_IDS = [
-  'cpzfPTQvMP4',
-  '9e7RYaR8bag',
-  'W0bxWYQwnR8',
-  'pE3x4viMEiw',
-  'F65MdnriqKU',
-  'QyOShwegOuc',
-  'tBgdoBf8FnE',
-  'vvcxyioAvi4',
-  'mGMC0vzxrR0',
-  'WuL-0rIW85Y',
-  'n86t-Tw7BzU',
-  'deTyjwxNAJ8'
+  'cpzfPTQvMP4', '9e7RYaR8bag', 'W0bxWYQwnR8', 'pE3x4viMEiw',
+  'F65MdnriqKU', 'QyOShwegOuc', 'tBgdoBf8FnE', 'vvcxyioAvi4',
+  'mGMC0vzxrR0', 'WuL-0rIW85Y', 'n86t-Tw7BzU', 'deTyjwxNAJ8'
 ]
 
-// Small original brand-color monogram badges — not the platforms' actual
-// logo artwork (which is trademarked), just a colored visual cue.
-function GumroadBadge({ className = '', ...rest }) {
-  return (
-    <span className={`brandBadge brandBadge--gumroad ${className}`} {...rest}>
-      G
-    </span>
-  )
-}
-
-function FiverrBadge({ className = '', ...rest }) {
-  return (
-    <span className={`brandBadge brandBadge--fiverr ${className}`} {...rest}>
-      fi
-    </span>
-  )
-}
-
-function CoffeeIcon(props) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <path d="M4 9h13a3 3 0 0 1 0 6h-1" />
-      <path d="M4 9v7a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V9" />
-      <path d="M7 4c-.5 1 .5 1.5 0 3" />
-      <path d="M11 4c-.5 1 .5 1.5 0 3" />
-    </svg>
-  )
-}
+const FIVERR_URL = 'https://www.fiverr.com/s/wkaQl7o'
+const DISCORD_TAG = 'dhia0259'
 
 const SUPPORT_LINKS = [
   {
     title: 'Gumroad store',
-    description: 'Own animation toolkits, presets, and motion art.',
-    url: 'https://medhianaffeti.gumroad.com/',
-    icon: GumroadBadge
+    description: 'Animation toolkits, presets and motion art you can keep.',
+    url: 'https://medhianaffeti.gumroad.com/'
   },
   {
     title: 'Buy me a coffee',
-    description: 'Support the channel and fuel the next motion experiment.',
-    url: 'https://medhianaffeti.gumroad.com/coffee',
-    icon: CoffeeIcon
+    description: 'Tip the channel and pay for the next experiment.',
+    url: 'https://medhianaffeti.gumroad.com/coffee'
   }
 ]
 
-const COMMISSIONS_URL = 'https://www.fiverr.com/s/wkaQl7o'
+const TITLE_CACHE_KEY = 'dhia-video-titles-v1'
 
-// Add an Upwork entry here once you have the gig URL, e.g.
-// { name: 'Upwork', url: 'https://www.upwork.com/...', icon: SomeIcon }
-const COMMISSION_PLATFORMS = [{ name: 'Fiverr', url: COMMISSIONS_URL, icon: FiverrBadge }]
+const thumbOf = (id) => `https://img.youtube.com/vi/${id}/hqdefault.jpg`
+const hrefOf = (id) => `https://www.youtube.com/watch?v=${id}`
 
-// --- Responsive helpers -----------------------------------------------
-
-const BREAKPOINTS = { mobile: 560, tablet: 980, laptop: 1280 }
-
-function getBucket(width) {
-  if (width < BREAKPOINTS.mobile) return 'mobile'
-  if (width < BREAKPOINTS.tablet) return 'tablet'
-  if (width < BREAKPOINTS.laptop) return 'laptop'
-  return 'desktop'
+function readCache() {
+  try {
+    return JSON.parse(localStorage.getItem(TITLE_CACHE_KEY)) || {}
+  } catch {
+    return {}
+  }
 }
 
-function useViewportBucket() {
-  const [bucket, setBucket] = useState(() =>
-    typeof window === 'undefined' ? 'desktop' : getBucket(window.innerWidth)
-  )
+// Titles load after first paint and never block the page. Cached per browser.
+function useVideoTitles(ids) {
+  const [titles, setTitles] = useState(readCache)
 
   useEffect(() => {
-    let frame = null
-    const onResize = () => {
-      if (frame) return
-      frame = window.requestAnimationFrame(() => {
-        setBucket(getBucket(window.innerWidth))
-        frame = null
+    const controller = new AbortController()
+    const missing = ids.filter((id) => !titles[id])
+    if (!missing.length) return
+
+    const start = window.requestIdleCallback
+      ? window.requestIdleCallback(load, { timeout: 2000 })
+      : window.setTimeout(load, 400)
+
+    async function load() {
+      const found = {}
+      await Promise.all(
+        missing.map(async (id) => {
+          try {
+            const res = await fetch(
+              `https://www.youtube.com/oembed?url=${encodeURIComponent(hrefOf(id))}&format=json`,
+              { signal: controller.signal }
+            )
+            if (res.ok) found[id] = (await res.json()).title
+          } catch {
+            /* offline or blocked: keep the placeholder */
+          }
+        })
+      )
+      if (controller.signal.aborted || !Object.keys(found).length) return
+      setTitles((prev) => {
+        const next = { ...prev, ...found }
+        try {
+          localStorage.setItem(TITLE_CACHE_KEY, JSON.stringify(next))
+        } catch {
+          /* storage full or disabled */
+        }
+        return next
       })
     }
-    window.addEventListener('resize', onResize)
+
     return () => {
-      window.removeEventListener('resize', onResize)
-      if (frame) window.cancelAnimationFrame(frame)
+      controller.abort()
+      if (window.cancelIdleCallback) window.cancelIdleCallback(start)
+      else window.clearTimeout(start)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return bucket
+  return titles
 }
 
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false)
+// One shared observer adds .in to anything marked data-reveal / data-mask.
+function useReveal() {
   useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReduced(query.matches)
-    const onChange = (e) => setReduced(e.matches)
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [])
-  return reduced
-}
-
-// Lightweight scroll-reveal wrapper for cards/blocks (headings already use
-// the react-bits ScrollReveal component; this covers everything else).
-function Reveal({ as: Tag = 'div', className = '', delay = 0, children, ...rest }) {
-  const ref = useRef(null)
-  const [visible, setVisible] = useState(false)
-
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true)
-          observer.disconnect()
-        }
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' }
+    const els = document.querySelectorAll('[data-reveal],[data-mask]')
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in')
+            io.unobserve(e.target)
+          }
+        }),
+      { threshold: 0.15, rootMargin: '0px 0px -6% 0px' }
     )
-    observer.observe(node)
-    return () => observer.disconnect()
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
   }, [])
+}
 
+// Hero figure leans toward the mouse. Mouse only, one rAF per frame.
+function useTilt(ref) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !window.matchMedia('(hover: hover)').matches) return
+    let frame = 0
+    const onMove = (e) => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect()
+        el.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3))
+        el.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3))
+        frame = 0
+      })
+    }
+    el.addEventListener('pointermove', onMove)
+    return () => {
+      el.removeEventListener('pointermove', onMove)
+      cancelAnimationFrame(frame)
+    }
+  }, [ref])
+}
+
+function Mask({ as: Tag = 'h2', children }) {
   return (
-    <Tag
-      ref={ref}
-      className={`reveal ${visible ? 'is-visible' : ''} ${className}`}
-      style={{ transitionDelay: `${delay}ms` }}
-      {...rest}
-    >
-      {children}
+    <Tag className="mask" data-mask>
+      <span>{children}</span>
     </Tag>
   )
 }
 
+function CopyTag({ text }) {
+  const [done, setDone] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setDone(true)
+      window.setTimeout(() => setDone(false), 1800)
+    } catch {
+      /* clipboard blocked: the tag is still visible to copy by hand */
+    }
+  }
+  return (
+    <button type="button" className="tag" onClick={copy} aria-live="polite">
+      <span className="tag__text">{text}</span>
+      <span className="tag__hint">{done ? 'Copied' : 'Copy Discord tag'}</span>
+    </button>
+  )
+}
+
 function App() {
-  const bucket = useViewportBucket()
-  const reducedMotion = usePrefersReducedMotion()
-  const isMobile = bucket === 'mobile'
-  const isCompact = bucket === 'mobile' || bucket === 'tablet'
-  const lenisRef = useRef(null)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smooth: true,
-      gestureDirection: 'vertical',
-      smoothTouch: true
-    })
-
-    lenisRef.current = lenis
-
-    function raf(time) {
-      lenis.raf(time)
-      requestAnimationFrame(raf)
-    }
-
-    requestAnimationFrame(raf)
-    return () => {
-      lenis.destroy()
-      lenisRef.current = null
-    }
-  }, [])
-
-  const handleMenuLinkClick = useCallback((link) => {
-    if (!link?.startsWith('#')) return
-    const target = document.querySelector(link)
-    if (target) {
-      lenisRef.current?.scrollTo(target, {
-        duration: 1.2,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t))
-      })
-    }
-  }, [])
-
-  const [videoItems, setVideoItems] = useState(
-    VIDEO_IDS.map((id, index) => ({
-      id,
-      title: `Video ${index + 1}`,
-      thumbnail: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
-      href: `https://www.youtube.com/watch?v=${id}`
-    }))
-  )
-  const [displayCount, setDisplayCount] = useState(0)
-  const [isReady, setIsReady] = useState(false)
-  const [showLoader, setShowLoader] = useState(true)
-
-  // Fetch real titles, preload every thumbnail so the gallery doesn't pop
-  // in piecemeal, and only then reveal the page.
-  useEffect(() => {
-    let cancelled = false
-
-    const preloadImage = (src) =>
-      new Promise((resolve) => {
-        const img = new Image()
-        img.onload = resolve
-        img.onerror = resolve
-        img.src = src
-        // Safety net in case neither event fires (flaky network etc.)
-        window.setTimeout(resolve, 4000)
-      })
-
-    const run = async () => {
-      const items = await Promise.all(
-        VIDEO_IDS.map(async (id, index) => {
-          const thumbnail = `https://img.youtube.com/vi/${id}/hqdefault.jpg`
-          let title = `Video ${index + 1}`
-          try {
-            const response = await fetch(
-              `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`
-            )
-            if (response.ok) {
-              const data = await response.json()
-              title = data.title || title
-            }
-          } catch (error) {
-            console.warn('Failed to fetch video title for', id, error)
-          }
-          return { id, title, thumbnail, href: `https://www.youtube.com/watch?v=${id}` }
-        })
-      )
-      if (cancelled) return
-      setVideoItems(items)
-
-      const minDelay = new Promise((resolve) => window.setTimeout(resolve, 500))
-      await Promise.all([Promise.all(items.map((item) => preloadImage(item.thumbnail))), minDelay])
-      if (!cancelled) setIsReady(true)
-    }
-
-    run()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  // Keep the loader mounted a little past isReady so its fade-out transition
-  // can actually play before it's removed from the DOM.
-  useEffect(() => {
-    if (!isReady) return
-    const t = window.setTimeout(() => setShowLoader(false), 520)
-    return () => window.clearTimeout(t)
-  }, [isReady])
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDisplayCount(subscriberData.subscriberCount), 80)
-    return () => window.clearTimeout(t)
-  }, [])
-
-  // Subtle parallax on the hero background layers as the page scrolls.
-  const heroLayerRef = useRef(null)
-  const heroLayerSoftRef = useRef(null)
-  useEffect(() => {
-    if (reducedMotion) return
-    let frame = null
-    const onScroll = () => {
-      if (frame) return
-      frame = window.requestAnimationFrame(() => {
-        const y = window.scrollY
-        if (heroLayerRef.current) heroLayerRef.current.style.transform = `translateY(${y * 0.12}px)`
-        if (heroLayerSoftRef.current) heroLayerSoftRef.current.style.transform = `translateY(${y * -0.08}px)`
-        frame = null
-      })
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [reducedMotion])
-
-  // Replay the hero intro each time the page loads so the front-of-page
-  // animation feels intentional and consistent on fresh visits.
+  const titles = useVideoTitles(VIDEO_IDS)
   const heroRef = useRef(null)
-  useEffect(() => {
-    if (reducedMotion || !isReady || !heroRef.current) return
+  useReveal()
+  useTilt(heroRef)
+  const [latestId, ...restIds] = VIDEO_IDS
 
-    const ctx = gsap.context(() => {
-      gsap.timeline({ defaults: { ease: 'power3.out' } })
-        .from('.js-hero-eyebrow', { opacity: 0, y: 16, duration: 0.6 })
-        .from('.js-hero-title', { opacity: 0, y: 26, duration: 0.9 }, '-=0.35')
-        .from('.js-hero-subtitle', { opacity: 0, y: 16, duration: 0.6 }, '-=0.5')
-        .from('.js-hero-stat', { opacity: 0, y: 16, duration: 0.5, stagger: 0.12 }, '-=0.35')
-        .from('.js-hero-panel', { opacity: 0, y: 20, scale: 0.97, duration: 0.7 }, '-=0.5')
-    }, heroRef)
-
-    return () => ctx.revert()
-  }, [isReady, reducedMotion])
-
-  const menuItems = useMemo(
-    () => [
-      { label: 'Home', ariaLabel: 'Jump to hero', link: '#hero' },
-      { label: 'Videos', ariaLabel: 'Browse videos', link: '#videos' },
-      { label: 'Support', ariaLabel: 'Visit support', link: '#support' },
-      { label: 'Commissions', ariaLabel: 'View commissions', link: '#commissions' },
-      { label: 'Contact', ariaLabel: 'Contact on Discord', link: '#contact' }
-    ],
-    []
-  )
-
-  const flowItems = useMemo(
-    () =>
-      videoItems.map((item) => ({
-        link: item.href,
-        text: item.title,
-        image: item.thumbnail
-      })),
-    [videoItems]
-  )
-
-  const updatedAt = new Date(subscriberData.updatedAt).toLocaleDateString('en-US', {
+  const subs = new Intl.NumberFormat('en-US').format(subscriberData.subscriberCount)
+  const updated = new Date(subscriberData.updatedAt).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric'
   })
 
-  const latestVideo = videoItems[0]
-
-  // Responsive prop tables for components whose sizing is driven by JS
-  // props rather than CSS (particle/ascii canvases, counter digits, dome).
-  const titleParticleProps = {
-    mobile: { particleSize: 2.6, density: 4, fontSize: '54px' },
-    tablet: { particleSize: 2.8, density: 5, fontSize: '80px' },
-    laptop: { particleSize: 3.2, density: 5.5, fontSize: '108px' },
-    desktop: { particleSize: 3.6, density: 6, fontSize: '138px' }
-  }[bucket]
-
-  const accentAsciiProps = {
-    tablet: { asciiFontSize: 2.8, textFontSize: 64 },
-    laptop: { asciiFontSize: 3.4, textFontSize: 84 },
-    desktop: { asciiFontSize: 4, textFontSize: 104 }
-  }[bucket] ?? { asciiFontSize: 2.8, textFontSize: 64 }
-
-  const counterProps = {
-    mobile: { fontSize: 34, padding: 6, gap: 6, horizontalPadding: 10 },
-    tablet: { fontSize: 46, padding: 8, gap: 8, horizontalPadding: 14 },
-    laptop: { fontSize: 56, padding: 10, gap: 9, horizontalPadding: 16 },
-    desktop: { fontSize: 64, padding: 12, gap: 10, horizontalPadding: 18 }
-  }[bucket]
-
-  const domeProps = {
-    mobile: { minRadius: 220, openedImageWidth: '180px', openedImageHeight: '112px' },
-    tablet: { minRadius: 320, openedImageWidth: '230px', openedImageHeight: '144px' },
-    laptop: { minRadius: 400, openedImageWidth: '270px', openedImageHeight: '169px' },
-    desktop: { minRadius: 460, openedImageWidth: '300px', openedImageHeight: '188px' }
-  }[bucket]
-
-  const sparkProps = isMobile
-    ? { sparkSize: 12, sparkRadius: 22, sparkCount: 6 }
-    : { sparkSize: 18, sparkRadius: 32, sparkCount: 10 }
-
   return (
-    <div className="app">
-      {showLoader && <LoadingScreen active={!isReady} />}
+    <>
+      <header className="bar">
+        <a className="bar__brand" href="#top">
+          <img src={logoSrc} alt="" width="36" height="36" />
+          <span>Dhia_anims</span>
+        </a>
+        <nav className="bar__nav" aria-label="Sections">
+          <a href="#videos">Videos</a>
+          <a href="#hire">Hire me</a>
+          <a href="#contact">Contact</a>
+        </nav>
+      </header>
 
-      <StaggeredMenu
-        position="right"
-        logoUrl={logoSrc}
-        items={menuItems}
-        displaySocials={false}
-        displayItemNumbering={true}
-        menuButtonColor="#fff"
-        openMenuButtonColor="#ff3d47"
-        changeMenuColorOnOpen={true}
-        accentColor="#ff3d47"
-        isFixed={true}
-        onMenuItemClick={handleMenuLinkClick}
-      />
+      <div className="progress" aria-hidden="true" />
 
-      <main className="page">
-        <section className="hero" id="hero" ref={heroRef}>
-          <div className="heroLayer" ref={heroLayerRef} />
-          <div className="heroLayer heroLayer--soft" ref={heroLayerSoftRef} />
+      <main id="top">
+        <section className="hero" ref={heroRef}>
+          <div className="streaks" aria-hidden="true">
+            <i /><i /><i /><i /><i />
+          </div>
+          <div className="fig" aria-hidden="true">
+            <div className="fig__float">
+              <img className="fig__img" src={figureSrc} alt="" width="720" height="720" fetchPriority="high" />
+            </div>
+          </div>
 
-          <ClickSpark sparkColor="#ff3d47" duration={520} {...sparkProps}>
-            <div className="heroInner">
-              <div className="heroContent">
-                <div className="heroCopy">
-                  <span className="eyebrow js-hero-eyebrow">Kinetic motion for bold ideas</span>
-                  <div className="heroTitle js-hero-title">
-                    <Shuffle
-                      key={bucket}
-                      text="Dhia_anims"
-                      className="heroShuffle"
-                      shuffleDirection="right"
-                      duration={0.45}
-                      maxDelay={0.2}
-                      loop={true}
-                      loopDelay={0.5}
-                      colorFrom="#ff3d47"
-                      colorTo="#ff3d47"
-                      textAlign="left"
-                      triggerOnHover={false}
-                    />
-                  </div>
-                  <p className="heroSubtitle js-hero-subtitle">
-                    Stick-figure animator delivering kinetic motion design, playful storytelling, and fast-paced
-                    visual ideas.
-                  </p>
-
-                  <div className="heroStats">
-                    <div className="statCard js-hero-stat">
-                      <span className="statLabel">Subscribers</span>
-                      <Counter
-                        value={displayCount}
-                        places={[100000, 10000, 1000, 100, 10, 1]}
-                        borderRadius={16}
-                        textColor="#ffffff"
-                        fontWeight={900}
-                        gradientFrom="rgba(255,255,255,0.08)"
-                        gradientTo="transparent"
-                        topGradientStyle={{ mixBlendMode: 'screen' }}
-                        bottomGradientStyle={{ mixBlendMode: 'screen' }}
-                        {...counterProps}
-                      />
-                      <span className="statMeta">Updated {updatedAt}</span>
-                    </div>
-                    <div className="statCard statCard--secondary js-hero-stat">
-                      <span className="statLabel">Videos posted</span>
-                      <span className="statValue">{videoItems.length}</span>
-                      <span className="statMeta">Motion shorts & experiments</span>
-                    </div>
-                  </div>
-                </div>
-
-                <a className="heroVisual js-hero-panel" href={latestVideo?.href} target="_blank" rel="noreferrer">
-                  <ElectricBorder color="#ff3d47" speed={1} chaos={0.12} thickness={2} style={{ borderRadius: 38 }}>
-                    <div
-                      className="heroPanel"
-                      style={{
-                        backgroundImage: latestVideo
-                          ? `linear-gradient(180deg, rgba(9,7,12,0.1) 0%, rgba(9,7,12,0.55) 55%, rgba(9,7,12,0.95) 100%), url(${latestVideo.thumbnail})`
-                          : undefined
-                      }}
-                    >
-                      <span className="heroPanelLabel">Latest drop</span>
-                      <span className="heroPanelText">{latestVideo?.title ?? 'New motion experiment'}</span>
-                      <span className="heroPanelCta">Watch on YouTube →</span>
-                    </div>
-                  </ElectricBorder>
+          <div className="hero__body">
+            <h1 aria-label="Dhia_anims">
+              {'Dhia_anims'.split('').map((ch, i) => (
+                <span key={i} className="ltr" style={{ '--i': i }} aria-hidden="true">
+                  {ch}
+                </span>
+              ))}
+            </h1>
+            <div className="hero__row">
+              <p className="hero__lead">
+                Stick-figure animation with fast fights, jokes and chases, drawn frame by frame.
+              </p>
+              <div className="actions">
+                <a className="btn btn--solid" href={hrefOf(latestId)} target="_blank" rel="noreferrer noopener">
+                  Watch the latest video
+                </a>
+                <a className="btn" href="#hire">
+                  Hire me
                 </a>
               </div>
             </div>
-          </ClickSpark>
-
-          {!isMobile && (
-            <Suspense fallback={null}>
-              <div className="heroAccent">
-                <AsciiText
-                  text="ANIMATOR"
-                  enableWaves={false}
-                  textColor="rgba(255,255,255,0.5)"
-                  planeBaseHeight={4}
-                  {...accentAsciiProps}
-                />
-              </div>
-            </Suspense>
-          )}
+            <p className="hero__meta">
+              {subs} subscribers on YouTube, counted {updated}.
+            </p>
+          </div>
         </section>
 
-        <section className="section" id="videos">
-          <ScrollReveal
-            baseOpacity={0}
-            enableBlur={true}
-            baseRotation={4}
-            blurStrength={10}
-            wordAnimationEnd="bottom bottom"
-          >
-            Video showcase
-          </ScrollReveal>
-          <p className="sectionIntro">
-            A dynamic collection of personal shorts, motion experiments, and stick-figure storytelling.
-          </p>
-          <div className="videoShowcase">
-            <Reveal className="galleryWrap">
-              <Suspense fallback={<div className="galleryFallback">Loading showcase…</div>}>
-                <DomeGallery
-                  images={videoItems.map((item) => ({ src: item.thumbnail, alt: item.title, href: item.href }))}
-                  onTileClick={({ href }) => href && window.open(href, '_blank', 'noreferrer')}
-                  fit={0.8}
-                  fitBasis="min"
-                  imageBorderRadius="20px"
-                  openedImageBorderRadius="26px"
-                  grayscale={false}
-                  {...domeProps}
-                />
-              </Suspense>
-            </Reveal>
-            {isMobile && (
-              <div className="videoGrid">
-                {videoItems.map((item, i) => (
-                  <Reveal as="a" key={item.id} delay={i * 40} className="videoCard" href={item.href} target="_blank" rel="noreferrer">
-                    <span className="videoCardThumb">
-                      <img src={item.thumbnail} alt="" loading="lazy" />
-                      <span className="videoCardPlay">
-                        <PlayIcon />
-                      </span>
-                    </span>
-                    <span className="videoCardTitle">{item.title}</span>
-                  </Reveal>
-                ))}
-              </div>
+        <div className="strip" aria-label="Recent videos">
+          <div className="strip__track">
+            {[0, 1].map((copy) =>
+              VIDEO_IDS.map((id) => (
+                <a
+                  key={`${copy}-${id}`}
+                  href={hrefOf(id)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  tabIndex={copy ? -1 : undefined}
+                  aria-hidden={copy ? true : undefined}
+                >
+                  <img src={thumbOf(id)} alt="" width="240" height="135" loading="lazy" decoding="async" />
+                </a>
+              ))
             )}
           </div>
-        </section>
+        </div>
 
-        <section className="section" id="support">
-          <ScrollReveal
-            baseOpacity={0}
-            enableBlur={true}
-            baseRotation={4}
-            blurStrength={10}
-            wordAnimationEnd="bottom bottom"
-          >
-            Support & store
-          </ScrollReveal>
-          <div className="ctaGrid">
-            {SUPPORT_LINKS.map((link, i) => {
-              const Icon = link.icon
-              return (
-                <Reveal as="a" key={link.url} delay={i * 80} className="ctaCard" href={link.url} target="_blank" rel="noreferrer">
-                  <span className="ctaCardHead">
-                    {Icon && <Icon className="ctaIcon" />}
-                    {link.title}
+        <section className="section" id="videos">
+          <Mask>Videos</Mask>
+
+          <a className="feature" href={hrefOf(latestId)} target="_blank" rel="noreferrer noopener" data-reveal>
+            <span className="thumb">
+              <img src={thumbOf(latestId)} alt="" width="480" height="270" decoding="async" />
+              <span className="play" />
+            </span>
+            <span className="feature__text">
+              <span className="feature__kicker">Latest video</span>
+              <span className="feature__title">{titles[latestId] || 'Watch on YouTube'}</span>
+            </span>
+          </a>
+
+          <ul className="grid">
+            {restIds.map((id, i) => (
+              <li key={id} data-reveal style={{ '--d': `${(i % 3) * 90}ms`, '--r': i % 2 ? '2deg' : '-2deg' }}>
+                <a className="card" href={hrefOf(id)} target="_blank" rel="noreferrer noopener">
+                  <span className="thumb">
+                    <img src={thumbOf(id)} alt="" width="480" height="270" loading="lazy" decoding="async" />
+                    <span className="play" />
                   </span>
-                  <p>{link.description}</p>
-                </Reveal>
-              )
-            })}
-          </div>
-          {!isMobile && (
-            <Reveal className="flowingPanel">
-              <Suspense fallback={null}>
-                <FlowingMenu
-                  items={flowItems}
-                  speed={16}
-                  textColor="#ffffff"
-                  bgColor="#09070c"
-                  marqueeBgColor="#ff3d47"
-                  marqueeTextColor="#050505"
-                  borderColor="rgba(255,61,71,0.35)"
-                />
-              </Suspense>
-            </Reveal>
-          )}
+                  <span className="card__title">{titles[id] || 'Watch on YouTube'}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
         </section>
 
-        <section className="section" id="commissions">
-          <ScrollReveal
-            baseOpacity={0}
-            enableBlur={true}
-            baseRotation={4}
-            blurStrength={10}
-            wordAnimationEnd="bottom bottom"
-          >
-            Commissions
-          </ScrollReveal>
-          <Reveal className="commissionCard">
-            <div className="commissionText">
-              <span className="sectionTag">Creative production</span>
-              <h3>Bring your idea to motion</h3>
-              <p>
-                I create fast-paced animation with a clean, kinetic line aesthetic. Available for short brand films,
-                animated intros, and playful character work.
-              </p>
-            </div>
-            <div className="commissionActions">
-              {COMMISSION_PLATFORMS.map((platform) => {
-                const Icon = platform.icon
-                return (
-                  <a key={platform.name} className="commissionAction" href={platform.url} target="_blank" rel="noreferrer">
-                    <Icon className="commissionIcon" />
-                    Book on {platform.name}
+        <section className="hot" id="hire">
+          <div className="wrap">
+            <Mask>Hire me</Mask>
+            <div className="hire">
+              <div data-reveal>
+                <p className="hire__lead">
+                  Short brand films, animated intros and character work. Send the length, the style you
+                  want and your deadline.
+                </p>
+                <div className="actions">
+                  <a className="btn btn--ink" href={FIVERR_URL} target="_blank" rel="noreferrer noopener">
+                    Book on Fiverr
                   </a>
-                )
-              })}
-            </div>
-          </Reveal>
-        </section>
+                </div>
+              </div>
 
-        <footer className="section contactSection" id="contact">
-          <ScrollReveal
-            baseOpacity={0}
-            enableBlur={true}
-            baseRotation={4}
-            blurStrength={10}
-            wordAnimationEnd="bottom bottom"
-          >
-            Contact
-          </ScrollReveal>
-          <Reveal className="contactCard">
-            <div className="contactBody">
-              <p className="contactLead">Let’s animate your next campaign, brand sequence, or kinetic story.</p>
-              <p className="contactText">
-                Discord tag <strong>dhia0259</strong> — available for commissions, collabs, and custom motion work. Fast
-                replies for briefs and bookings.
-              </p>
+              <div data-reveal style={{ '--d': '120ms' }}>
+                <h3>Not hiring? Support the channel.</h3>
+                <ul className="rows">
+                  {SUPPORT_LINKS.map((link) => (
+                    <li key={link.url}>
+                      <a href={link.url} target="_blank" rel="noreferrer noopener">
+                        <span className="rows__title">{link.title}</span>
+                        <span className="rows__desc">{link.description}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
-            <div className="contactActions">
-              <a className="contactPill contactPill--primary" href={COMMISSIONS_URL} target="_blank" rel="noreferrer">
-                Book commission
-              </a>
-              <span className="contactPill contactPill--ghost">Discord: dhia0259</span>
-            </div>
-          </Reveal>
-        </footer>
+          </div>
+        </section>
       </main>
-    </div>
+
+      <footer className="section foot" id="contact">
+        <Mask>Contact</Mask>
+        <p data-reveal>Message me on Discord for commissions, collabs or custom work.</p>
+        <div data-reveal style={{ '--d': '100ms' }}>
+          <CopyTag text={DISCORD_TAG} />
+        </div>
+      </footer>
+    </>
   )
 }
 
