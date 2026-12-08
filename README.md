@@ -15,7 +15,8 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 | `Frontend/src/assets/logo-small.jpg` | 96px logo for the header. |
 | `Frontend/src/assets/hero-figure.webp` | Transparent hero figure made from the logo. |
 | `Frontend/data/subscribers.json` | Subscriber count + timestamp shown in the hero. |
-| `Frontend/public/favicon.svg` | Stick-figure favicon. |
+| `Frontend/public/favicon-32.png`, `favicon-192.png`, `apple-touch-icon.png` | Tab/home-screen icons cut from the channel logo. |
+| `Frontend/data/reviews.json` | Fiverr reviews shown in the Hire section. Empty array = section hidden. |
 | `Frontend/vite.config.js` | Vite config, `@root` alias to the repo root. |
 | `assets/Logo.jpg` | Full-size logo (kept for README/social use). |
 | `scripts/update-subscribers.js` | Fetches the YouTube subscriber count into the JSON file. |
@@ -34,6 +35,9 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 - `Frontend/src/assets/hero-figure.webp` is the logo with its black background converted to transparency (so it sits on any page colour).
 
 ## Behaviour notes
+
+- Clicking any video (hero button, strip, featured, grid) opens an in-page player: a YouTube no-cookie embed that only loads on click. Esc, backdrop click or Close shuts it; ctrl/cmd/middle click still opens YouTube in a new tab. Videos whose owner disabled embedding will show YouTube's own message; the modal has an "Open on YouTube" link.
+- Reviews: copy real reviews from your Fiverr gig into `Frontend/data/reviews.json` as `[{ "name": "buyer_name", "country": "Country", "rating": 5, "text": "Review text" }]`. Fiverr has no public embed or API, so these are pasted by hand.
 
 - Video IDs live in `VIDEO_IDS` in `App.jsx`; the first one is the "Latest video".
 - Titles are fetched from YouTube oEmbed after first paint and cached in `localStorage` (`dhia-video-titles-v1`). If blocked, cards show "Watch on YouTube".

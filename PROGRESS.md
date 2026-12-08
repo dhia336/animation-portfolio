@@ -21,6 +21,11 @@
 12. **Perf rules kept:** transform/opacity only, one IntersectionObserver, one rAF-throttled pointer handler (mouse only), `content-visibility:auto` on below-fold sections, no blend modes (logo background converted to real transparency instead). Bundle JS 66 kB gzip.
 13. **Not verified:** frame rate on real phones, and real thumbnails (sandbox cannot reach youtube.com). Marquee/strip is 24 lazy images.
 
+## Round 3
+14. **In-site player.** `VideoModal` (YouTube nocookie embed, autoplay on click, Esc/backdrop/Close, scroll lock, focus returns to the clicked item). Nothing loads until click. Tested: opens with correct embed URL and closes on Esc (untested: real playback, embed-disabled videos, iOS fullscreen).
+15. **Favicon** was my stick figure, not the channel logo. Replaced with PNG icons cropped from `assets/Logo.jpg` (32, 192, apple-touch 180).
+16. **Fiverr reviews.** No API/embed exists and scraping is fragile and unverifiable, so reviews come from `data/reviews.json` (ships empty, section hidden). Layout checked with temporary sample data, then removed. **Update:** 9 real reviews transcribed from the owner's Fiverr screenshots into `data/reviews.json` (tedproduction39 appears 3 times: three separate reviews). `Stars` draws fractional ratings as partial stars (4.7 = four full stars + 70% of the fifth, plus the number 4.7). The Kenya review was completed with the full text supplied by the owner; verify usernames against Fiverr (esp. `moranlc`).
+
 ## Decisions
 - Removed rather than tuned the heavy effects: each ran continuous GPU/JS work, which is what caused phone lag.
 - Self-hosted font instead of Google Fonts to avoid an extra third-party request.
