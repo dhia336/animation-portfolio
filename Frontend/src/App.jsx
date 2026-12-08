@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import subscriberData from '../data/subscribers.json'
+import reviews from '../data/reviews.json'
 import logoSrc from './assets/logo-small.jpg'
 import figureSrc from './assets/hero-figure.webp'
 import './App.css'
@@ -163,9 +164,83 @@ function CopyTag({ text }) {
   )
 }
 
+function VideoModal({ id, title, onClose }) {
+  const closeRef = useRef(null)
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    closeRef.current?.focus()
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [onClose])
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label={title || 'Video player'} onClick={onClose}>
+      <div className="modal__frame" onClick={(e) => e.stopPropagation()}>
+        <div className="modal__bar">
+          <p className="modal__title">{title || 'Now playing'}</p>
+          <button type="button" className="modal__close" ref={closeRef} onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <div className="modal__player">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`}
+            title={title || 'YouTube video player'}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        </div>
+        <a className="modal__yt" href={hrefOf(id)} target="_blank" rel="noreferrer noopener">
+          Open on YouTube
+        </a>
+      </div>
+    </div>
+  )
+}
+
+const STAR = 'm12 2 3 7 7.5.6-5.7 5 1.8 7.4L12 18l-6.6 4 1.8-7.4-5.7-5L9 9z'
+
+// Partial stars: the filled copy is clipped to the fraction of the star that is lit.
+function Stars({ rating = 5 }) {
+  return (
+    <span className="stars" role="img" aria-label={`${rating} out of 5 stars`}>
+      {Array.from({ length: 5 }, (_, i) => {
+        const frac = Math.min(1, Math.max(0, rating - i))
+        return (
+          <span key={i} className="star" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d={STAR} /></svg>
+            <svg viewBox="0 0 24 24" className="star__fill" style={{ clipPath: `inset(0 ${(100 - (6.25 + frac * 87.5)).toFixed(1)}% 0 0)` }}>
+              <path d={STAR} />
+            </svg>
+          </span>
+        )
+      })}
+      {!Number.isInteger(rating) && <b className="stars__n">{rating}</b>}
+    </span>
+  )
+}
+
 function App() {
   const titles = useVideoTitles(VIDEO_IDS)
   const heroRef = useRef(null)
+  const [playing, setPlaying] = useState(null)
+  const lastFocus = useRef(null)
+  const play = (e, id) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    lastFocus.current = e.currentTarget
+    setPlaying(id)
+  }
+  const closeVideo = useCallback(() => {
+    setPlaying(null)
+    lastFocus.current?.focus?.()
+  }, [])
   useReveal()
   useTilt(heroRef)
   const [latestId, ...restIds] = VIDEO_IDS
@@ -217,7 +292,7 @@ function App() {
                 Stick-figure animation with fast fights, jokes and chases, drawn frame by frame.
               </p>
               <div className="actions">
-                <a className="btn btn--solid" href={hrefOf(latestId)} target="_blank" rel="noreferrer noopener">
+                <a className="btn btn--solid" href={hrefOf(latestId)} onClick={(e) => play(e, latestId)} target="_blank" rel="noreferrer noopener">
                   Watch the latest video
                 </a>
                 <a className="btn" href="#hire">
@@ -238,6 +313,7 @@ function App() {
                 <a
                   key={`${copy}-${id}`}
                   href={hrefOf(id)}
+                  onClick={(e) => play(e, id)}
                   target="_blank"
                   rel="noreferrer noopener"
                   tabIndex={copy ? -1 : undefined}
@@ -253,7 +329,7 @@ function App() {
         <section className="section" id="videos">
           <Mask>Videos</Mask>
 
-          <a className="feature" href={hrefOf(latestId)} target="_blank" rel="noreferrer noopener" data-reveal>
+          <a className="feature" href={hrefOf(latestId)} onClick={(e) => play(e, latestId)} target="_blank" rel="noreferrer noopener" data-reveal>
             <span className="thumb">
               <img src={thumbOf(latestId)} alt="" width="480" height="270" decoding="async" />
               <span className="play" />
@@ -267,7 +343,7 @@ function App() {
           <ul className="grid">
             {restIds.map((id, i) => (
               <li key={id} data-reveal style={{ '--d': `${(i % 3) * 90}ms`, '--r': i % 2 ? '2deg' : '-2deg' }}>
-                <a className="card" href={hrefOf(id)} target="_blank" rel="noreferrer noopener">
+                <a className="card" href={hrefOf(id)} onClick={(e) => play(e, id)} target="_blank" rel="noreferrer noopener">
                   <span className="thumb">
                     <img src={thumbOf(id)} alt="" width="480" height="270" loading="lazy" decoding="async" />
                     <span className="play" />
@@ -309,6 +385,26 @@ function App() {
                 </ul>
               </div>
             </div>
+            {reviews.length > 0 && (
+              <div className="reviews">
+                <h3>What clients say on Fiverr</h3>
+                <ul>
+                  {reviews.map((r, i) => (
+                    <li key={i} data-reveal style={{ '--d': `${(i % 3) * 90}ms` }}>
+                      <Stars rating={r.rating} />
+                      <blockquote>{r.text}</blockquote>
+                      <p className="reviews__who">
+                        <strong>{r.name}</strong>
+                        {r.country ? `, ${r.country}` : ''}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                <a className="reviews__all" href={FIVERR_URL} target="_blank" rel="noreferrer noopener">
+                  Read every review on Fiverr
+                </a>
+              </div>
+            )}
           </div>
         </section>
       </main>
@@ -320,6 +416,7 @@ function App() {
           <CopyTag text={DISCORD_TAG} />
         </div>
       </footer>
+      {playing && <VideoModal id={playing} title={titles[playing]} onClose={closeVideo} />}
     </>
   )
 }

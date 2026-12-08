@@ -190,3 +190,32 @@
   .strip { overflow-x: auto; }
   .play { display: none; }
 }
+
+/* Video player */
+.modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 1rem; background: rgba(5, 4, 4, 0.94); animation: fade 0.2s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+.modal__frame { width: min(100%, 70rem, calc((100svh - 9rem) * 16 / 9)); animation: pop 0.4s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
+.modal__bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.modal__title { font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.modal__close { flex: none; padding: 0.5rem 1rem; border: 2px solid var(--bone); border-radius: 3px; background: none; color: var(--bone); font: inherit; font-weight: 700; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.modal__close:hover { background: var(--red); border-color: var(--red); color: var(--ink); }
+.modal__player { aspect-ratio: 16 / 9; background: #000; border-radius: 3px; overflow: hidden; }
+.modal__player iframe { width: 100%; height: 100%; border: 0; display: block; }
+.modal__yt { display: inline-block; margin-top: 0.9rem; color: var(--bone-dim); }
+.modal__yt:hover { color: var(--red-hi); }
+
+/* Fiverr reviews (inside the red block) */
+.reviews { margin-top: clamp(3rem, 7vw, 5rem); }
+.reviews h3 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 900; font-stretch: 118%; margin-bottom: 1.5rem; }
+.reviews ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem 2rem; }
+.reviews li { border-top: 2px solid var(--ink); padding-top: 1rem; }
+.reviews blockquote { margin: 0.75rem 0 1rem; font-size: 1.1rem; line-height: 1.5; font-weight: 500; }
+.reviews__who { font-size: 0.95rem; }
+.reviews__all { display: inline-block; margin-top: 2rem; font-weight: 700; text-underline-offset: 4px; }
+.stars { display: inline-flex; gap: 2px; }
+.star { position: relative; width: 1.1rem; height: 1.1rem; }
+.star svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.star svg.star__fill { fill: var(--ink); }
+@media (max-width: 900px) { .reviews ul { grid-template-columns: 1fr; } }
+.stars { align-items: center; } .stars__n { margin-left: 0.4rem; font-weight: 800; }
