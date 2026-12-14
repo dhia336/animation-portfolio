@@ -1,11 +1,12 @@
 import { readFile, writeFile, mkdir } from 'fs/promises'
 import path from 'path'
 import process from 'process'
+import { fileURLToPath } from 'url'
 
 // Writes the channel's newest uploads to Frontend/data/videos.json using the
 // public YouTube RSS feed (no API key). Runs in CI because browsers can't read
 // the feed directly (CORS). Only rewrites the file when the video list changed.
-const scriptDir = path.dirname(new URL(import.meta.url).pathname)
+const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const dataFile = process.env.VIDEOS_JSON_PATH
   ? path.resolve(process.env.VIDEOS_JSON_PATH)
   : path.resolve(scriptDir, '..', 'Frontend', 'data', 'videos.json')
