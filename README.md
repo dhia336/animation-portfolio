@@ -19,8 +19,8 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 | `Frontend/data/reviews.json` | Fiverr reviews shown in the Hire section. Empty array = section hidden. |
 | `Frontend/vite.config.js` | Vite config, `@root` alias to the repo root. |
 | `assets/Logo.jpg` | Full-size logo (kept for README/social use). |
-| `Frontend/data/videos.json` | Newest uploads (id, title, date), newest first. Written by the video updater; the first entry is the featured "Latest video". |
-| `scripts/update-videos.js` | Reads the channel's public RSS feed and rewrites `videos.json` only if it changed. Needs `YOUTUBE_CHANNEL_ID` or `YOUTUBE_CHANNEL_URL`. |
+| `Frontend/data/videos.json` | Newest 16:9 uploads (id, title, date), newest first. Written by the video updater; the first entry is the featured "Latest video". |
+| `scripts/update-videos.js` | Reads the channel's public RSS feed, filters out uploads without 16:9 video streams (including Shorts), and rewrites `videos.json` only if it changed. Needs `YOUTUBE_CHANNEL_ID` or `YOUTUBE_CHANNEL_URL`. |
 | `.github/workflows/update-videos.yml` | Runs the video updater every 3 hours and commits changes (which triggers a redeploy). |
 | `scripts/update-subscribers.js` | Fetches the YouTube subscriber count into the JSON file. |
 | `.github/workflows/update-subscribers.yml` | Daily job that runs the script and commits the JSON. |
@@ -42,7 +42,7 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 - Clicking any video (hero button, strip, featured, grid) opens an in-page player: a YouTube no-cookie embed that only loads on click. Esc, backdrop click or Close shuts it; ctrl/cmd/middle click still opens YouTube in a new tab. Videos whose owner disabled embedding will show YouTube's own message; the modal has an "Open on YouTube" link.
 - Reviews: copy real reviews from your Fiverr gig into `Frontend/data/reviews.json` as `[{ "name": "buyer_name", "country": "Country", "rating": 5, "text": "Review text" }]`. Fiverr has no public embed or API, so these are pasted by hand.
 
-- Videos come from `Frontend/data/videos.json` (up to 13 shown, newest first); the first is the "Latest video". The GitHub Action refreshes it every 3 hours from the channel RSS feed, so a new upload appears after the next run plus a redeploy. Run it on demand from the Actions tab ("Update latest videos" -> Run workflow).
+- Videos come from `Frontend/data/videos.json` (up to 13 16:9 uploads shown, newest first); Shorts and other non-16:9 uploads are excluded. The GitHub Action refreshes it every 3 hours from the channel RSS feed and YouTube player dimensions, so a new upload appears after the next run plus a redeploy. Run it on demand from the Actions tab ("Update latest videos" -> Run workflow).
 - Titles come from the feed data; any missing ones are fetched from YouTube oEmbed after first paint and cached in `localStorage` (`dhia-video-titles-v1`). If blocked, cards show "Watch on YouTube".
 - Thumbnails use `hqdefault.jpg` cropped to 16:9.
 - Links: Fiverr (`FIVERR_URL`), Gumroad store and coffee (`SUPPORT_LINKS`), Discord tag (`DISCORD_TAG`).

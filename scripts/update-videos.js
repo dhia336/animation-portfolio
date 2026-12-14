@@ -57,6 +57,60 @@ export function parseFeed(xml) {
   return videos.sort((a, b) => String(b.published).localeCompare(String(a.published)))
 }
 
+function parsePlayerResponse(html, id) {
+  const marker = 'ytInitialPlayerResponse ='
+  const markerIndex = html.indexOf(marker)
+  const start = html.indexOf('{', markerIndex + marker.length)
+  if (markerIndex < 0 || start < 0) {
+    throw new Error(`Could not find YouTube player metadata for video ${id}.`)
+  }
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let end = start
+  for (; end < html.length; end += 1) {
+    const char = html[end]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{') depth += 1
+    else if (char === '}' && --depth === 0) break
+  }
+  if (depth !== 0) throw new Error(`YouTube player metadata was incomplete for video ${id}.`)
+
+  const player = JSON.parse(html.slice(start, end + 1))
+  if (player.videoDetails?.videoId !== id) {
+    throw new Error(`YouTube returned mismatched player metadata for video ${id}.`)
+  }
+  return player
+}
+
+async function is16By9Video(id) {
+  const res = await fetch(`https://www.youtube.com/watch?v=${id}`, { headers: HEADERS })
+  if (!res.ok) throw new Error(`Video page failed for ${id}: ${res.status} ${res.statusText}`)
+
+  const player = parsePlayerResponse(await res.text(), id)
+  const formats = [
+    ...(player.streamingData?.formats || []),
+    ...(player.streamingData?.adaptiveFormats || [])
+  ].filter((format) => format.mimeType?.startsWith('video/'))
+  if (!formats.length) throw new Error(`YouTube returned no video formats for ${id}.`)
+
+  const targetRatio = 16 / 9
+  return formats.some(
+    ({ width, height }) =>
+      Number.isFinite(width) &&
+      Number.isFinite(height) &&
+      height > 0 &&
+      Math.abs(width / height - targetRatio) <= targetRatio * 0.01
+  )
+}
+
 async function main() {
   let xml
   if (process.env.VIDEOS_FEED_FILE) {
@@ -70,7 +124,12 @@ async function main() {
     xml = await res.text()
   }
 
-  const videos = parseFeed(xml)
+  const feedVideos = parseFeed(xml)
+  const videos = []
+  for (const video of feedVideos) {
+    if (await is16By9Video(video.id)) videos.push(video)
+    else console.log(`Skipping non-16:9 video: ${video.id}`)
+  }
   if (!videos.length) throw new Error('Feed had no videos; leaving videos.json untouched.')
 
   const next = JSON.stringify({ videos }, null, 2) + '\n'
