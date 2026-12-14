@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import subscriberData from '../data/subscribers.json'
 import reviews from '../data/reviews.json'
+import videosData from '../data/videos.json'
 import logoSrc from './assets/logo-small.jpg'
 import figureSrc from './assets/hero-figure.webp'
 import './App.css'
 
-const VIDEO_IDS = [
-  'cpzfPTQvMP4', '9e7RYaR8bag', 'W0bxWYQwnR8', 'pE3x4viMEiw',
-  'F65MdnriqKU', 'QyOShwegOuc', 'tBgdoBf8FnE', 'vvcxyioAvi4',
-  'mGMC0vzxrR0', 'WuL-0rIW85Y', 'n86t-Tw7BzU', 'deTyjwxNAJ8'
-]
+// Newest first. data/videos.json is refreshed from the channel feed by a GitHub Action.
+const VIDEOS = (videosData.videos || []).slice(0, 13)
+const VIDEO_IDS = VIDEOS.map((v) => v.id)
+const FEED_TITLES = Object.fromEntries(VIDEOS.filter((v) => v.title).map((v) => [v.id, v.title]))
 
 const FIVERR_URL = 'https://www.fiverr.com/s/wkaQl7o'
 const DISCORD_TAG = 'dhia0259'
@@ -42,7 +42,7 @@ function readCache() {
 
 // Titles load after first paint and never block the page. Cached per browser.
 function useVideoTitles(ids) {
-  const [titles, setTitles] = useState(readCache)
+  const [titles, setTitles] = useState(() => ({ ...readCache(), ...FEED_TITLES }))
 
   useEffect(() => {
     const controller = new AbortController()
