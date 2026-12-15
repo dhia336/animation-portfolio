@@ -14,6 +14,58 @@ const FEED_TITLES = Object.fromEntries(VIDEOS.filter((v) => v.title).map((v) => 
 const FIVERR_URL = 'https://www.fiverr.com/s/wkaQl7o'
 const DISCORD_TAG = 'dhia0259'
 
+// Order requests are emailed through FormSubmit (formsubmit.co, no account needed).
+// The FIRST submission makes FormSubmit email an activation link to this address: click it once.
+// Set to '' to fall back to "copy my brief and send it on Discord".
+const FORM_ENDPOINT = 'https://formsubmit.co/ajax/meddhianaffeti@gmail.com'
+
+const TIERS = [
+  {
+    id: 'basic',
+    name: 'Basic',
+    price: 20,
+    length: 'Up to 10 sec',
+    points: ['1-2 characters', 'Simple background', 'Basic SFX', '1 revision, about 3 days']
+  },
+  {
+    id: 'standard',
+    name: 'Standard',
+    price: 50,
+    length: 'Up to 25 sec',
+    featured: true,
+    points: ['Multiple characters', 'Hit effects and speed lines', 'SFX and music', '2 revisions, about 5 days']
+  },
+  {
+    id: 'premium',
+    name: 'Premium',
+    price: 100,
+    length: 'Up to 50 sec',
+    points: ['Complex choreography', 'Full background, glow and blood FX', 'SFX and music', '3 revisions, about 10 days']
+  },
+  {
+    id: 'custom',
+    name: 'Custom',
+    priceLabel: 'Quote',
+    length: '50+ sec',
+    points: ['Longer fights, multi-scene stories, episodes', 'Larger casts and bigger effects', 'Usually from about $2 per second', 'Split into parts with milestone payments']
+  }
+]
+
+const priceOf = (t) => t.priceLabel || `$${t.price}`
+
+const EXTRAS = [
+  ['Extra 10 seconds', '+$20'],
+  ['Project file', '+$20']
+]
+
+const STEPS = [
+  ['Send the form', 'Tell me the idea, length and deadline.'],
+  ['Get a quote', 'I confirm the package, price and delivery date.'],
+  ['50% deposit', 'Payment details are sent once we agree on the scope.'],
+  ['Preview', 'You get a watermarked preview and request revisions.'],
+  ['Final file', 'Pay the rest and receive the 1080p MP4.']
+]
+
 const SUPPORT_LINKS = [
   {
     title: 'Gumroad store',
@@ -226,10 +278,155 @@ function Stars({ rating = 5 }) {
   )
 }
 
+function OrderForm({ pkg, setPkg }) {
+  const [status, setStatus] = useState('idle') // idle | sending | sent | error | brief
+  const [brief, setBrief] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  const onSubmit = async (e) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    const d = Object.fromEntries(new FormData(form))
+    if (d.website) return // honeypot: bots fill the hidden field
+    const tier = TIERS.find((t) => t.id === pkg)
+    const text = [
+      `Commission request from ${d.name}`,
+      `Contact: ${d.contact}`,
+      `Package: ${tier.name} (${priceOf(tier)}, ${tier.length.toLowerCase()})`,
+      `Length wanted: ${d.length || 'not given'}`,
+      `Characters: ${d.characters || 'not given'}`,
+      `Deadline: ${d.deadline || 'flexible'}`,
+      `Scene: ${d.scene}`,
+      `Setting and mood: ${d.mood || 'not given'}`,
+      `Reference: ${d.reference || 'none'}`
+    ].join('\n')
+
+    if (!FORM_ENDPOINT) {
+      setBrief(text)
+      try {
+        await navigator.clipboard.writeText(text)
+        setCopied(true)
+      } catch {
+        setCopied(false)
+      }
+      setStatus('brief')
+      return
+    }
+
+    setStatus('sending')
+    try {
+      const res = await fetch(FORM_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          _subject: `Commission: ${d.name} (${tier.name})`,
+          _captcha: 'false',
+          _template: 'table',
+          ...(d.contact.includes('@') ? { _replyto: d.contact } : {}),
+          name: d.name,
+          contact: d.contact,
+          package: `${tier.name} (${priceOf(tier)})`,
+          message: text
+        })
+      })
+      const out = await res.json().catch(() => ({}))
+      if (!res.ok || out.success === false || out.success === 'false') throw new Error('not sent')
+      setStatus('sent')
+      form.reset()
+      setPkg('standard')
+    } catch {
+      setBrief(text)
+      setStatus('error')
+    }
+  }
+
+  if (status === 'sent') {
+    return (
+      <p className="order__done" role="status">
+        Thanks, your request is in. I reply within a day, usually with questions or a quote.
+      </p>
+    )
+  }
+
+  return (
+    <form className="order" onSubmit={onSubmit}>
+      <label className="hp" aria-hidden="true">
+        Leave empty
+        <input name="website" tabIndex={-1} autoComplete="off" />
+      </label>
+
+      <label>
+        Your name
+        <input name="name" required maxLength={80} autoComplete="name" />
+      </label>
+      <label>
+        Email or Discord
+        <input name="contact" required maxLength={120} placeholder="you@mail.com or discord_name" />
+      </label>
+      <label>
+        Package
+        <select name="package" value={pkg} onChange={(e) => setPkg(e.target.value)}>
+          {TIERS.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} - {priceOf(t)} ({t.length.toLowerCase()})
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Characters
+        <input name="characters" maxLength={120} placeholder="2 fighters, a boss..." />
+      </label>
+      <label>
+        Length you need
+        <input name="length" maxLength={60} placeholder="about 20 seconds, or 2 minutes" />
+      </label>
+      <label>
+        Deadline
+        <input name="deadline" maxLength={60} placeholder="a date, or flexible" />
+      </label>
+      <label className="order__wide">
+        What happens in the scene?
+        <textarea name="scene" required rows={5} maxLength={2000} placeholder="Who fights, weapons or powers, how it ends." />
+      </label>
+      <label className="order__wide">
+        Setting and mood
+        <input name="mood" maxLength={200} placeholder="night city, epic, dark, funny..." />
+      </label>
+      <label className="order__wide">
+        Reference video or link (optional)
+        <input name="reference" type="url" maxLength={300} placeholder="https://" />
+      </label>
+
+      <div className="order__wide order__foot">
+        <button className="btn btn--solid" type="submit" disabled={status === 'sending'}>
+          {status === 'sending' ? 'Sending...' : FORM_ENDPOINT ? 'Send request' : 'Create my brief'}
+        </button>
+        <p>Final price is confirmed after I read your brief. No payment is taken on this page.</p>
+      </div>
+
+      {(status === 'brief' || status === 'error') && (
+        <div className="order__wide order__brief" role="status">
+          <p>
+            {status === 'error'
+              ? 'The form could not send. '
+              : copied
+                ? 'Brief copied. '
+                : 'Copy your brief below. '}
+            Send it to me on Discord: <strong>{DISCORD_TAG}</strong>
+          </p>
+          <textarea readOnly rows={8} value={brief} onFocus={(e) => e.target.select()} />
+        </div>
+      )}
+    </form>
+  )
+}
+
 function App() {
   const titles = useVideoTitles(VIDEO_IDS)
   const heroRef = useRef(null)
   const [playing, setPlaying] = useState(null)
+  const [pkg, setPkg] = useState('standard')
   const lastFocus = useRef(null)
   const play = (e, id) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -262,6 +459,7 @@ function App() {
         <nav className="bar__nav" aria-label="Sections">
           <a href="#videos">Videos</a>
           <a href="#hire">Hire me</a>
+          <a href="#pricing">Pricing</a>
           <a href="#contact">Contact</a>
         </nav>
       </header>
@@ -289,7 +487,7 @@ function App() {
             </h1>
             <div className="hero__row">
               <p className="hero__lead">
-                Stick-figure animation with fast fights, jokes and chases, drawn frame by frame.
+                Stick-figure animation with fast fights, jokes and chases, rigged and animated by hand.
               </p>
               <div className="actions">
                 <a className="btn btn--solid" href={hrefOf(latestId)} onClick={(e) => play(e, latestId)} target="_blank" rel="noreferrer noopener">
@@ -361,10 +559,13 @@ function App() {
             <div className="hire">
               <div data-reveal>
                 <p className="hire__lead">
-                  Short brand films, animated intros and character work. Send the length, the style you
-                  want and your deadline.
+                  Custom stickman fight scenes, intros and story animation for YouTube, from $20.
+                  Pick a package, send the details and I send a quote.
                 </p>
                 <div className="actions">
+                  <a className="btn btn--ink" href="#order">
+                    Fill the order form
+                  </a>
                   <a className="btn btn--ink" href={FIVERR_URL} target="_blank" rel="noreferrer noopener">
                     Book on Fiverr
                   </a>
@@ -407,11 +608,63 @@ function App() {
             )}
           </div>
         </section>
+
+        <section className="section" id="pricing">
+          <Mask>Pricing</Mask>
+          <ul className="tiers">
+            {TIERS.map((t, i) => (
+              <li key={t.id} className={t.featured ? 'tier tier--hot' : 'tier'} data-reveal style={{ '--d': `${i * 90}ms` }}>
+                <h3>{t.name}</h3>
+                <p className="tier__price">{priceOf(t)}</p>
+                <p className="tier__len">{t.length}</p>
+                <ul>
+                  {t.points.map((pt) => (
+                    <li key={pt}>{pt}</li>
+                  ))}
+                </ul>
+                <a className="btn" href="#order" onClick={() => setPkg(t.id)}>
+                  Order {t.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+
+          <div className="extras" data-reveal>
+            <h3>Add-ons</h3>
+            <ul>
+              {EXTRAS.map(([label, price]) => (
+                <li key={label}>
+                  <span>{label}</span>
+                  <b>{price}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="fine">
+              All packages are 1080p MP4. Going past 50 seconds? Add 10-second blocks to Premium, or pick
+              Custom for a longer project and I will quote it. Music is royalty-free; if a track needs
+              credit, I will tell you.
+            </p>
+          </div>
+
+          <ol className="steps" data-reveal>
+            {STEPS.map(([title, text]) => (
+              <li key={title}>
+                <b>{title}</b>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="section" id="order">
+          <Mask>Order</Mask>
+          <OrderForm pkg={pkg} setPkg={setPkg} />
+        </section>
       </main>
 
       <footer className="section foot" id="contact">
         <Mask>Contact</Mask>
-        <p data-reveal>Message me on Discord for commissions, collabs or custom work.</p>
+        <p data-reveal>Prefer chat? Message me on Discord for commissions, collabs or custom work.</p>
         <div data-reveal style={{ '--d': '100ms' }}>
           <CopyTag text={DISCORD_TAG} />
         </div>

@@ -8,7 +8,7 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 
 | Path | Purpose |
 |---|---|
-| `Frontend/src/App.jsx` | Whole page: header, hero, thumbnail strip, videos, hire/support, contact. Hooks: `useVideoTitles`, `useReveal`, `useTilt`. |
+| `Frontend/src/App.jsx` | Whole page: header, hero, thumbnail strip, videos, hire/support/reviews, pricing, order form, contact. Hooks: `useVideoTitles`, `useReveal`, `useTilt`. Components: `OrderForm`, `VideoModal`, `Stars`, `CopyTag`. |
 | `Frontend/src/App.css` | All page styles. Colours/fonts come from variables in `index.css`. |
 | `Frontend/src/index.css` | Design tokens (`--ink`, `--bone`, `--red`), font import, reset, reduced-motion rule. |
 | `Frontend/src/main.jsx` | React entry. |
@@ -46,6 +46,8 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 - Titles come from the feed data; any missing ones are fetched from YouTube oEmbed after first paint and cached in `localStorage` (`dhia-video-titles-v1`). If blocked, cards show "Watch on YouTube".
 - Thumbnails use `hqdefault.jpg` cropped to 16:9.
 - Links: Fiverr (`FIVERR_URL`), Gumroad store and coffee (`SUPPORT_LINKS`), Discord tag (`DISCORD_TAG`).
+- Pricing: `TIERS` (Basic/Standard/Premium/Custom quote), `EXTRAS` and `STEPS` constants at the top of `App.jsx`. Edit prices there. "Order <tier>" buttons preselect the package in the form.
+- Order form (`OrderForm`, section `#order`): emails each request through FormSubmit (`FORM_ENDPOINT` = `https://formsubmit.co/ajax/<email>`, no account or backend). The first ever submission triggers an activation email to that address; click the link once. Requests then arrive as table-format emails with the visitor's address as reply-to when they gave an email. While `FORM_ENDPOINT` is empty it builds a text brief, copies it to the clipboard and tells the visitor to send it on Discord. Hidden `website` field is a honeypot against bots. No payment details are shown on the site; they are sent privately after the scope is agreed.
 
 ## Run locally
 
