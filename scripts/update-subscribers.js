@@ -12,7 +12,33 @@ const dataFile = process.env.SUBSCRIBERS_JSON_PATH
   ? path.resolve(process.env.SUBSCRIBERS_JSON_PATH)
   : path.resolve(repoRoot, 'Frontend', 'data', 'subscribers.json')
 
-function getChannelUrl() {
+const HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml',
+  'Accept-Language': 'en-US,en;q=0.9',
+  // Skips the EU/GDPR cookie-consent redirect page, which serves completely different HTML.
+  Cookie: 'CONSENT=YES+1; SOCS=CAI'
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function fetchRetry(url, init, attempts = 3) {
+  let lastError
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const res = await fetch(url, init)
+      if (res.ok || (res.status < 500 && res.status !== 429)) return res
+      lastError = new Error(`${res.status} ${res.statusText}`)
+    } catch (error) {
+      lastError = error
+    }
+    if (attempt < attempts) await sleep(3000 * 2 ** (attempt - 1))
+  }
+  throw lastError
+}
+
+function getChannelUrls() {
   const channelId = process.env.YOUTUBE_CHANNEL_ID?.trim()
   let channelUrl = process.env.YOUTUBE_CHANNEL_URL?.trim()
 
@@ -20,19 +46,54 @@ function getChannelUrl() {
     throw new Error('Missing environment variables. Define YOUTUBE_CHANNEL_ID or YOUTUBE_CHANNEL_URL.')
   }
 
+  let base
   if (channelId) {
-    return `https://www.youtube.com/channel/${channelId}/about`
+    base = `https://www.youtube.com/channel/${channelId}`
+  } else {
+    if (!/^https?:\/\//i.test(channelUrl)) channelUrl = `https://${channelUrl}`
+    base = channelUrl.replace(/\/+$/, '').replace(/\/about$/, '')
   }
+  // The channel home page carries the header with the subscriber count even when /about does not.
+  return [base, `${base}/about`]
+}
 
-  if (!/^https?:\/\//i.test(channelUrl)) {
-    channelUrl = `https://${channelUrl}`
+// Official, stable way: YouTube Data API v3 (free key, set YOUTUBE_API_KEY as a repository secret).
+// Public counts are rounded by YouTube to 3 significant figures, same as the website shows.
+async function fromApi(apiKey) {
+  const channelId = process.env.YOUTUBE_CHANNEL_ID?.trim()
+  const handle = /youtube\.com\/(@[\w.-]+)/i.exec(process.env.YOUTUBE_CHANNEL_URL || '')?.[1]
+  const idInUrl = /youtube\.com\/channel\/(UC[\w-]{22})/i.exec(process.env.YOUTUBE_CHANNEL_URL || '')?.[1]
+  const selector = channelId || idInUrl ? `id=${channelId || idInUrl}` : handle ? `forHandle=${encodeURIComponent(handle)}` : null
+  if (!selector) throw new Error('YOUTUBE_API_KEY is set but no channel id or @handle could be found.')
+
+  const url = `https://www.googleapis.com/youtube/v3/channels?part=statistics&${selector}&key=${apiKey}`
+  const res = await fetchRetry(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`YouTube Data API failed: ${res.status} ${res.statusText}`)
+  const stats = (await res.json()).items?.[0]?.statistics
+  if (!stats) throw new Error('YouTube Data API returned no channel for this id/handle.')
+  if (stats.hiddenSubscriberCount) throw new Error('This channel hides its subscriber count.')
+  const count = Number(stats.subscriberCount)
+  if (!Number.isFinite(count)) throw new Error('YouTube Data API returned no subscriberCount.')
+  return count
+}
+
+async function fromPages() {
+  const errors = []
+  for (const url of getChannelUrls()) {
+    console.log(`Fetching subscriber count from: ${url}`)
+    try {
+      const response = await fetchRetry(url, { headers: HEADERS })
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+      const html = await response.text()
+      if (looksLikeConsentWall(html)) throw new Error('received a cookie-consent page')
+      const count = extractSubscriberCount(html)
+      if (count !== null) return count
+      throw new Error(`no subscriber count in the page (${html.length} chars)`)
+    } catch (error) {
+      errors.push(`${url}: ${error.message}`)
+    }
   }
-
-  if (!channelUrl.endsWith('/about')) {
-    channelUrl = channelUrl.replace(/\/+$/, '') + '/about'
-  }
-
-  return channelUrl
+  throw new Error(`Page scraping failed. ${errors.join(' | ')}`)
 }
 
 function parseCount(value) {
@@ -73,8 +134,12 @@ const SUBSCRIBER_PATTERNS = [
   /"text"\s*:\s*\{\s*"content"\s*:\s*"([\d.,\u00a0\s]+[KMBTkmbt]?\s*subscribers?)"\s*\}/i,
   // Loosest fallback: any quoted "content" field mentioning subscribers
   /"content"\s*:\s*"([\d.,\u00a0\s]+[KMBTkmbt]?\s*subscribers?)"/i,
+  // Accessibility labels used by the newer header: "accessibilityLabel":"572 subscribers"
+  /"accessibilityLabel"\s*:\s*"([\d.,\u00a0\s]+[KMBTkmbt]?\s*subscribers?)"/i,
   // og/meta description sometimes carries it too, e.g. "1.2K subscribers • 12 videos"
-  /<meta[^>]+name="description"[^>]+content="([\d.,\u00a0\s]+[KMBTkmbt]?\s*subscribers?)/i
+  /<meta[^>]+name="description"[^>]+content="([\d.,\u00a0\s]+[KMBTkmbt]?\s*subscribers?)/i,
+  // Last resort: a number directly followed by the word "subscribers" anywhere in the page
+  /(?<![\w.])(\d[\d.,]*\s*[KMBTkmbt]?)\s+subscribers?\b/i
 ]
 
 function extractSubscriberCount(html) {
@@ -92,53 +157,49 @@ function looksLikeConsentWall(html) {
   return /consent\.youtube\.com/i.test(html) || /Before you continue to YouTube/i.test(html)
 }
 
+async function readPrevious() {
+  try {
+    return JSON.parse(await readFile(dataFile, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
 async function main() {
-  const url = getChannelUrl()
-  console.log(`Fetching subscriber count from: ${url}`)
+  const apiKey = process.env.YOUTUBE_API_KEY?.trim()
+  let subscriberCount = null
+  const problems = []
 
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml',
-      'Accept-Language': 'en-US,en;q=0.9',
-      // Skips the EU/GDPR cookie-consent redirect page, which serves
-      // completely different HTML with no subscriber data in it.
-      Cookie: 'CONSENT=YES+1; SOCS=CAI'
+  if (apiKey) {
+    try {
+      subscriberCount = await fromApi(apiKey)
+      console.log(`Subscriber count from YouTube Data API: ${subscriberCount}`)
+    } catch (error) {
+      problems.push(error.message)
     }
-  })
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch channel page: ${response.status} ${response.statusText}`)
   }
-
-  const html = await response.text()
-
-  if (looksLikeConsentWall(html)) {
-    throw new Error(
-      'Received a cookie-consent page instead of the channel page. The Cookie header workaround may need updating.'
-    )
-  }
-
-  const subscriberCount = extractSubscriberCount(html)
   if (subscriberCount === null) {
-    // Log enough to diagnose without dumping the whole (large) page.
-    console.error(`Response length: ${html.length} chars`)
-    console.error(`Excerpt: ${html.slice(0, 300).replace(/\s+/g, ' ')}`)
-    throw new Error(
-      'Unable to extract subscriber count from the YouTube channel page. YouTube likely changed its markup again — see the excerpt above and update SUBSCRIBER_PATTERNS in this script.'
-    )
+    try {
+      subscriberCount = await fromPages()
+      console.log(`Parsed subscriber count from page: ${subscriberCount}`)
+    } catch (error) {
+      problems.push(error.message)
+    }
   }
 
-  console.log(`Parsed subscriber count: ${subscriberCount}`)
+  if (subscriberCount === null) {
+    const prev = await readPrevious()
+    const message = `Could not update the subscriber count: ${problems.join(' | ')}`
+    if (prev?.subscriberCount) {
+      // Keep showing the last known number instead of failing the whole workflow.
+      console.warn(`::warning::${message} Keeping ${prev.subscriberCount} from ${prev.updatedAt}.`)
+      return
+    }
+    throw new Error(message)
+  }
 
-  const updatedAt = new Date().toISOString()
-  const payload = { subscriberCount, updatedAt }
-
-  // Ensure the target directory exists before attempting to write.
-  const targetDir = path.dirname(dataFile)
-  await mkdir(targetDir, { recursive: true })
-
+  const payload = { subscriberCount, updatedAt: new Date().toISOString() }
+  await mkdir(path.dirname(dataFile), { recursive: true })
   await writeFile(dataFile, JSON.stringify(payload, null, 2) + '\n', 'utf8')
   console.log(`Updated ${dataFile}`)
 }
