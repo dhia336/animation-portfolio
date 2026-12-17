@@ -14,10 +14,16 @@ const FEED_TITLES = Object.fromEntries(VIDEOS.filter((v) => v.title).map((v) => 
 const FIVERR_URL = 'https://www.fiverr.com/s/wkaQl7o'
 const DISCORD_TAG = 'dhia0259'
 
-// Order requests are emailed through FormSubmit (formsubmit.co, no account needed).
-// The FIRST submission makes FormSubmit email an activation link to this address: click it once.
-// Set to '' to fall back to "copy my brief and send it on Discord".
-const FORM_ENDPOINT = 'https://formsubmit.co/ajax/meddhianaffeti@gmail.com'
+const PATREON_URL = 'https://www.patreon.com/cw/DhiaAnims'
+const EMAIL = 'meddhianaffeti@gmail.com'
+
+// Order requests are not sent by a server: the form opens the visitor's email with the whole
+// brief already written (mailto / Gmail link) and offers copy-to-Discord as a backup.
+const enc = encodeURIComponent
+const mailtoOf = (subject, body) =>
+  `mailto:${EMAIL}?subject=${enc(subject)}&body=${enc(body.replace(/\n/g, '\r\n'))}`
+const gmailOf = (subject, body) =>
+  `https://mail.google.com/mail/?view=cm&fs=1&to=${EMAIL}&su=${enc(subject)}&body=${enc(body)}`
 
 const TIERS = [
   {
@@ -68,14 +74,15 @@ const STEPS = [
 
 const SUPPORT_LINKS = [
   {
-    title: 'Gumroad store',
-    description: 'Animation toolkits, presets and motion art you can keep.',
-    url: 'https://medhianaffeti.gumroad.com/'
+    title: 'Join on Patreon',
+    description: 'Fighter tier: early access, behind-the-scenes and source file drops.',
+    url: PATREON_URL
   },
   {
-    title: 'Buy me a coffee',
-    description: 'Tip the channel and pay for the next experiment.',
-    url: 'https://medhianaffeti.gumroad.com/coffee'
+    title: 'Older source packs on Gumroad',
+    description: 'Past source-file packs, still available.',
+    url: 'https://medhianaffeti.gumroad.com/',
+    soft: true
   }
 ]
 
@@ -279,14 +286,12 @@ function Stars({ rating = 5 }) {
 }
 
 function OrderForm({ pkg, setPkg }) {
-  const [status, setStatus] = useState('idle') // idle | sending | sent | error | brief
-  const [brief, setBrief] = useState('')
+  const [sent, setSent] = useState(null) // { subject, text } once the email has been prepared
   const [copied, setCopied] = useState(false)
 
-  const onSubmit = async (e) => {
+  const onSubmit = (e) => {
     e.preventDefault()
-    const form = e.currentTarget
-    const d = Object.fromEntries(new FormData(form))
+    const d = Object.fromEntries(new FormData(e.currentTarget))
     if (d.website) return // honeypot: bots fill the hidden field
     const tier = TIERS.find((t) => t.id === pkg)
     const text = [
@@ -300,52 +305,17 @@ function OrderForm({ pkg, setPkg }) {
       `Setting and mood: ${d.mood || 'not given'}`,
       `Reference: ${d.reference || 'none'}`
     ].join('\n')
-
-    if (!FORM_ENDPOINT) {
-      setBrief(text)
-      try {
-        await navigator.clipboard.writeText(text)
-        setCopied(true)
-      } catch {
-        setCopied(false)
-      }
-      setStatus('brief')
-      return
-    }
-
-    setStatus('sending')
-    try {
-      const res = await fetch(FORM_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          _subject: `Commission: ${d.name} (${tier.name})`,
-          _captcha: 'false',
-          _template: 'table',
-          ...(d.contact.includes('@') ? { _replyto: d.contact } : {}),
-          name: d.name,
-          contact: d.contact,
-          package: `${tier.name} (${priceOf(tier)})`,
-          message: text
-        })
-      })
-      const out = await res.json().catch(() => ({}))
-      if (!res.ok || out.success === false || out.success === 'false') throw new Error('not sent')
-      setStatus('sent')
-      form.reset()
-      setPkg('standard')
-    } catch {
-      setBrief(text)
-      setStatus('error')
-    }
+    const subject = `Commission: ${d.name} (${tier.name})`
+    setCopied(false)
+    setSent({ subject, text })
+    window.location.href = mailtoOf(subject, text)
   }
 
-  if (status === 'sent') {
-    return (
-      <p className="order__done" role="status">
-        Thanks, your request is in. I reply within a day, usually with questions or a quote.
-      </p>
-    )
+  const copy = () => {
+    navigator.clipboard
+      .writeText(sent.text)
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false))
   }
 
   return (
@@ -387,7 +357,7 @@ function OrderForm({ pkg, setPkg }) {
       </label>
       <label className="order__wide">
         What happens in the scene?
-        <textarea name="scene" required rows={5} maxLength={2000} placeholder="Who fights, weapons or powers, how it ends." />
+        <textarea name="scene" required rows={5} maxLength={900} placeholder="Who fights, weapons or powers, how it ends." />
       </label>
       <label className="order__wide">
         Setting and mood
@@ -399,23 +369,33 @@ function OrderForm({ pkg, setPkg }) {
       </label>
 
       <div className="order__wide order__foot">
-        <button className="btn btn--solid" type="submit" disabled={status === 'sending'}>
-          {status === 'sending' ? 'Sending...' : FORM_ENDPOINT ? 'Send request' : 'Create my brief'}
+        <button className="btn btn--solid" type="submit">
+          Write my email
         </button>
-        <p>Final price is confirmed after I read your brief. No payment is taken on this page.</p>
+        <p>This opens your email with everything filled in. Final price is confirmed after I read it. No payment is taken on this page.</p>
       </div>
 
-      {(status === 'brief' || status === 'error') && (
+      {sent && (
         <div className="order__wide order__brief" role="status">
           <p>
-            {status === 'error'
-              ? 'The form could not send. '
-              : copied
-                ? 'Brief copied. '
-                : 'Copy your brief below. '}
-            Send it to me on Discord: <strong>{DISCORD_TAG}</strong>
+            <strong>Almost done.</strong> Your email app should open with the request filled in. Press Send there. If
+            nothing opened, use one of these:
           </p>
-          <textarea readOnly rows={8} value={brief} onFocus={(e) => e.target.select()} />
+          <div className="order__actions">
+            <a className="btn btn--solid" href={gmailOf(sent.subject, sent.text)} target="_blank" rel="noreferrer noopener">
+              Open in Gmail
+            </a>
+            <a className="btn" href={mailtoOf(sent.subject, sent.text)}>
+              Open email app
+            </a>
+            <button className="btn" type="button" onClick={copy}>
+              {copied ? 'Copied' : 'Copy message'}
+            </button>
+          </div>
+          <p>
+            Or email <strong>{EMAIL}</strong> yourself, or send it on Discord: <strong>{DISCORD_TAG}</strong>
+          </p>
+          <textarea readOnly rows={8} value={sent.text} onFocus={(e) => e.target.select()} />
         </div>
       )}
     </form>
@@ -576,7 +556,7 @@ function App() {
                 <h3>Not hiring? Support the channel.</h3>
                 <ul className="rows">
                   {SUPPORT_LINKS.map((link) => (
-                    <li key={link.url}>
+                    <li key={link.url} className={link.soft ? 'is-soft' : undefined}>
                       <a href={link.url} target="_blank" rel="noreferrer noopener">
                         <span className="rows__title">{link.title}</span>
                         <span className="rows__desc">{link.description}</span>
@@ -667,6 +647,11 @@ function App() {
         <p data-reveal>Prefer chat? Message me on Discord for commissions, collabs or custom work.</p>
         <div data-reveal style={{ '--d': '100ms' }}>
           <CopyTag text={DISCORD_TAG} />
+        </div>
+        <div className="actions" data-reveal style={{ '--d': '160ms' }}>
+          <a className="btn btn--solid" href={PATREON_URL} target="_blank" rel="noreferrer noopener">
+            Support on Patreon
+          </a>
         </div>
       </footer>
       {playing && <VideoModal id={playing} title={titles[playing]} onClose={closeVideo} />}

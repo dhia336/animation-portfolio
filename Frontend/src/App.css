@@ -270,3 +270,8 @@
 @media (max-width: 560px) {
   .tiers, .steps, .order { grid-template-columns: 1fr; }
 }
+
+.order__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.rows li.is-soft a { opacity: 0.6; }
+.rows li.is-soft a:hover { opacity: 1; }
+.foot .actions { margin-top: 1.5rem; }

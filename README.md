@@ -45,9 +45,9 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 - Videos come from `Frontend/data/videos.json` (up to 13 16:9 uploads shown, newest first); Shorts and other non-16:9 uploads are excluded. The GitHub Action refreshes it every 3 hours from the channel RSS feed and YouTube player dimensions, so a new upload appears after the next run plus a redeploy. Run it on demand from the Actions tab ("Update latest videos" -> Run workflow).
 - Titles come from the feed data; any missing ones are fetched from YouTube oEmbed after first paint and cached in `localStorage` (`dhia-video-titles-v1`). If blocked, cards show "Watch on YouTube".
 - Thumbnails use `hqdefault.jpg` cropped to 16:9.
-- Links: Fiverr (`FIVERR_URL`), Gumroad store and coffee (`SUPPORT_LINKS`), Discord tag (`DISCORD_TAG`).
+- Links: Fiverr (`FIVERR_URL`), Patreon (`PATREON_URL`, first row in `SUPPORT_LINKS` and a footer button), Gumroad store (last row in `SUPPORT_LINKS`, shown dimmed via `soft: true`), Discord tag (`DISCORD_TAG`), email (`EMAIL`).
 - Pricing: `TIERS` (Basic/Standard/Premium/Custom quote), `EXTRAS` and `STEPS` constants at the top of `App.jsx`. Edit prices there. "Order <tier>" buttons preselect the package in the form.
-- Order form (`OrderForm`, section `#order`): emails each request through FormSubmit (`FORM_ENDPOINT` = `https://formsubmit.co/ajax/<email>`, no account or backend). The first ever submission triggers an activation email to that address; click the link once. Requests then arrive as table-format emails with the visitor's address as reply-to when they gave an email. While `FORM_ENDPOINT` is empty it builds a text brief, copies it to the clipboard and tells the visitor to send it on Discord. Hidden `website` field is a honeypot against bots. No payment details are shown on the site; they are sent privately after the scope is agreed.
+- Order form (`OrderForm`, section `#order`): no server. On submit it opens the visitor's email app with the whole brief written (`mailtoOf`) to `EMAIL`, and shows backup buttons: Open in Gmail (`gmailOf`), Open email app again, Copy message, plus the Discord tag. Hidden `website` field is a honeypot. Scene text is capped at 900 characters so the mailto link stays short enough. No payment details are shown on the site; they are sent privately after the scope is agreed.
 
 ## Run locally
 
