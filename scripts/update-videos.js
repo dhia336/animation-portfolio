@@ -18,6 +18,42 @@ const HEADERS = {
   Cookie: 'CONSENT=YES+1; SOCS=CAI'
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function retryDelay(response, attempt) {
+  const retryAfter = response?.headers.get('retry-after')
+  if (retryAfter) {
+    const seconds = Number(retryAfter)
+    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now()
+    if (Number.isFinite(delay) && delay > 0) return Math.min(delay, 30_000)
+  }
+  return 1000 * 2 ** (attempt - 1)
+}
+
+async function fetchWithRetry(url, options = {}) {
+  const maxAttempts = 4
+  let lastError
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let response
+    try {
+      response = await fetch(url, options)
+      if (response.status !== 429 && response.status < 500) return response
+      lastError = new Error(`Request failed: ${response.status} ${response.statusText}`)
+    } catch (error) {
+      lastError = error
+    }
+
+    if (attempt < maxAttempts) {
+      const delay = retryDelay(response, attempt)
+      console.warn(`Request attempt ${attempt} failed; retrying in ${delay} ms: ${lastError.message}`)
+      await wait(delay)
+    }
+  }
+
+  throw lastError
+}
+
 async function resolveChannelId() {
   const id = process.env.YOUTUBE_CHANNEL_ID?.trim()
   if (id) return id
@@ -26,7 +62,7 @@ async function resolveChannelId() {
   if (!url) throw new Error('Define YOUTUBE_CHANNEL_ID or YOUTUBE_CHANNEL_URL.')
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`
 
-  const res = await fetch(url, { headers: HEADERS })
+  const res = await fetchWithRetry(url, { headers: HEADERS })
   if (!res.ok) throw new Error(`Channel page failed: ${res.status}`)
   const html = await res.text()
   const match =
@@ -57,58 +93,47 @@ export function parseFeed(xml) {
   return videos.sort((a, b) => String(b.published).localeCompare(String(a.published)))
 }
 
-function parsePlayerResponse(html, id) {
-  const marker = 'ytInitialPlayerResponse ='
-  const markerIndex = html.indexOf(marker)
-  const start = html.indexOf('{', markerIndex + marker.length)
-  if (markerIndex < 0 || start < 0) {
-    throw new Error(`Could not find YouTube player metadata for video ${id}.`)
+function classifyShortsResponse(response, id) {
+  const location = response.headers.get('location')
+  if (response.status >= 300 && response.status < 400 && location) {
+    const destination = new URL(location, `https://www.youtube.com/shorts/${id}`)
+    return (
+      ['www.youtube.com', 'youtube.com'].includes(destination.hostname) &&
+      destination.pathname === '/watch' &&
+      destination.searchParams.get('v') === id
+    )
   }
-
-  let depth = 0
-  let inString = false
-  let escaped = false
-  let end = start
-  for (; end < html.length; end += 1) {
-    const char = html[end]
-    if (inString) {
-      if (escaped) escaped = false
-      else if (char === '\\') escaped = true
-      else if (char === '"') inString = false
-      continue
-    }
-    if (char === '"') inString = true
-    else if (char === '{') depth += 1
-    else if (char === '}' && --depth === 0) break
-  }
-  if (depth !== 0) throw new Error(`YouTube player metadata was incomplete for video ${id}.`)
-
-  const player = JSON.parse(html.slice(start, end + 1))
-  if (player.videoDetails?.videoId !== id) {
-    throw new Error(`YouTube returned mismatched player metadata for video ${id}.`)
-  }
-  return player
+  return null
 }
 
-async function is16By9Video(id) {
-  const res = await fetch(`https://www.youtube.com/watch?v=${id}`, { headers: HEADERS })
-  if (!res.ok) throw new Error(`Video page failed for ${id}: ${res.status} ${res.statusText}`)
+async function isNonShortVideo(id) {
+  const shortsUrl = `https://www.youtube.com/shorts/${id}`
+  const head = await fetchWithRetry(shortsUrl, {
+    method: 'HEAD',
+    redirect: 'manual',
+    headers: HEADERS
+  })
+  const redirectResult = classifyShortsResponse(head, id)
+  if (redirectResult !== null) return redirectResult
+  if (!head.ok && head.status !== 405 && head.status !== 501) {
+    throw new Error(`Shorts check failed for ${id}: ${head.status} ${head.statusText}`)
+  }
 
-  const player = parsePlayerResponse(await res.text(), id)
-  const formats = [
-    ...(player.streamingData?.formats || []),
-    ...(player.streamingData?.adaptiveFormats || [])
-  ].filter((format) => format.mimeType?.startsWith('video/'))
-  if (!formats.length) throw new Error(`YouTube returned no video formats for ${id}.`)
+  const res = await fetchWithRetry(shortsUrl, {
+    redirect: 'manual',
+    headers: HEADERS
+  })
+  if (!res.ok) throw new Error(`Shorts page failed for ${id}: ${res.status} ${res.statusText}`)
 
-  const targetRatio = 16 / 9
-  return formats.some(
-    ({ width, height }) =>
-      Number.isFinite(width) &&
-      Number.isFinite(height) &&
-      height > 0 &&
-      Math.abs(width / height - targetRatio) <= targetRatio * 0.01
-  )
+  const canonical = /<link rel="canonical" href="([^"]+)"/.exec(await res.text())?.[1]
+  if (!canonical) throw new Error(`Could not verify YouTube page type for video ${id}.`)
+  const pageUrl = new URL(canonical)
+  if (pageUrl.hostname !== 'www.youtube.com') {
+    throw new Error(`YouTube returned an unexpected canonical URL for video ${id}.`)
+  }
+  if (pageUrl.pathname === `/shorts/${id}`) return false
+  if (pageUrl.pathname === '/watch' && pageUrl.searchParams.get('v') === id) return true
+  throw new Error(`YouTube returned a mismatched canonical URL for video ${id}.`)
 }
 
 async function main() {
@@ -119,7 +144,7 @@ async function main() {
     const channelId = await resolveChannelId()
     const feedUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`
     console.log(`Fetching ${feedUrl}`)
-    const res = await fetch(feedUrl, { headers: HEADERS })
+    const res = await fetchWithRetry(feedUrl, { headers: HEADERS })
     if (!res.ok) throw new Error(`Feed failed: ${res.status} ${res.statusText}`)
     xml = await res.text()
   }
@@ -127,8 +152,8 @@ async function main() {
   const feedVideos = parseFeed(xml)
   const videos = []
   for (const video of feedVideos) {
-    if (await is16By9Video(video.id)) videos.push(video)
-    else console.log(`Skipping non-16:9 video: ${video.id}`)
+    if (await isNonShortVideo(video.id)) videos.push(video)
+    else console.log(`Skipping YouTube Short: ${video.id}`)
   }
   if (!videos.length) throw new Error('Feed had no videos; leaving videos.json untouched.')
 
