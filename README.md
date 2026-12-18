@@ -12,8 +12,8 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
 | `Frontend/src/App.css` | All page styles. Colours/fonts come from variables in `index.css`. |
 | `Frontend/src/index.css` | Design tokens (`--ink`, `--bone`, `--red`), font import, reset, reduced-motion rule. |
 | `Frontend/src/main.jsx` | React entry. |
-| `Frontend/src/assets/logo-small.jpg` | 96px logo for the header. |
-| `Frontend/src/assets/hero-figure.webp` | Transparent hero figure made from the logo. |
+| `Frontend/src/assets/logo-small.jpg` | 192px logo for the header (shown at 36px). Same figure as the hero, on near-black. |
+| `Frontend/src/assets/hero-figure.webp` | Transparent 1024px hero figure (solid red kick figure, cream lightning, red streaks). |
 | `Frontend/data/subscribers.json` | Subscriber count + timestamp shown in the hero. |
 | `Frontend/public/favicon-32.png`, `favicon-192.png`, `apple-touch-icon.png` | Tab/home-screen icons cut from the channel logo. |
 | `Frontend/data/reviews.json` | Fiverr reviews shown in the Hire section. Empty array = section hidden. |
@@ -35,7 +35,7 @@ Portfolio site for Dhia_anims, a stick-figure animator on YouTube. React + Vite,
   - scroll reveals via one IntersectionObserver (`data-reveal`, `data-mask`)
   - card hover: zoom + pop-in play button; hire rows wipe to ink; scroll progress bar (CSS scroll timeline where supported)
 - `prefers-reduced-motion` turns animation off and shows everything.
-- `Frontend/src/assets/hero-figure.webp` is the logo with its black background converted to transparency (so it sits on any page colour).
+- `Frontend/src/assets/hero-figure.webp` has a transparent background (so it sits on any page colour). Colours are the site palette: red `#d9513c`, cream `#ece5d4`. The logo and favicons are the same art cropped square on `#0b0a0a`.
 
 ## Behaviour notes
 

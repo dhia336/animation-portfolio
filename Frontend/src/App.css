@@ -227,7 +227,7 @@
 .tier h3 { font-size: 1.1rem; font-weight: 800; font-stretch: 118%; color: var(--bone-dim); }
 .tier__price { font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 900; font-stretch: 125%; line-height: 1; letter-spacing: -0.03em; }
 .tier__len { font-weight: 700; color: var(--red-hi); }
-.tier ul { list-style: none; margin: 0.75rem 0 1.5rem; padding: 0; display: grid; gap: 0.5rem; flex: 1; }
+.tier ul { list-style: none; margin: 0.75rem 0 1.5rem; padding: 0; display: grid; gap: 0.5rem; flex: 1; align-content: start; }
 .tier ul li { padding-left: 1.1rem; position: relative; }
 .tier ul li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: 0.5rem; height: 2px; background: var(--red); }
 .tier .btn { text-align: center; }
